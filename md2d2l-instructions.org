@@ -1,0 +1,238 @@
+#+title: md2d2l.py: from a Markdown rubric to Brightspace
+#+filetags: :brightspace:rubrics:python:
+#+STARTUP: showeverything
+
+* What it does
+
+=md2d2l.py= reads a rubric written in Markdown and makes a ZIP package that Brightspace (D2L) can import as a rubric. The package holds only two files, =imsmanifest.xml= and =rubrics_d2l.xml=, and touches nothing else in the course.
+
+I wrote it on 26 November 2026 for the rubric "Ponencia (versión final)" of the seminar /El relato marco en la literatura medieval/, at the Universidad de los Andes. It works with any other rubric that follows the format described below.
+
+The program speaks Spanish: its messages, its options =--validar= and =--sin-tercios=, and the words it expects in the Markdown (=Criterio=, =Nivel=). This document explains it in English; =md2d2l-instrucciones.org= is the same text in Spanish.
+
+* Requirements
+
+- Python 3.14 or later. Check the version with =python3 --version=.
+- No other package: the script uses only the standard library.
+- It needs no internet connection.
+
+* Installation
+
+The code is at https://github.com/nivaca/md2d2l and at https://codeberg.org/nivaca/md2d2l:
+
+#+begin_src fish
+git clone https://codeberg.org/nivaca/md2d2l.git
+#+end_src
+
+Only the file =md2d2l.py= is needed; keep it wherever you like. Two options:
+
+** Option A: a working folder
+
+#+begin_src fish
+mkdir -p ~/rubrics
+cp md2d2l/md2d2l.py ~/rubrics/
+cd ~/rubrics
+#+end_src
+
+** Option B: on the PATH, to call it from any folder
+
+#+begin_src fish
+mkdir -p ~/bin
+cp md2d2l/md2d2l.py ~/bin/
+chmod +x ~/bin/md2d2l.py
+fish_add_path ~/bin
+#+end_src
+
+With option B, write =md2d2l.py= instead of =python3 -I md2d2l.py= in the commands below. I recommend keeping =python3 -I=: in that mode Python does not load modules from the current folder, which is the careful choice in folders that hold downloaded files.
+
+* Preparing the rubric in Markdown
+
+The script expects two things, in this order.
+
+** 1. A table of weights and values
+
+The header must be exactly this one (the columns =Peso=, =Exc.=, =Bue.=, =Ace.= and =Def.= are read by position):
+
+#+begin_src markdown
+| # | Criterio | Peso | Exc. | Bue. | Ace. | Def. |
+|---|----------|------|------|------|------|------|
+| 1 | Tesis propia, reformulada y sostenida | 1,25 | 1,25 | 0,83 | 0,42 | 0 |
+| 2 | Fidelidad al texto asignado | 1,0 | 1,00 | 0,67 | 0,33 | 0 |
+| | **Total** | **5,0** | | | | |
+#+end_src
+
+- Numbers may have a decimal comma or a decimal point. From each cell the first number is taken.
+- What is imported are the values of =Exc.=, =Bue.=, =Ace.= and =Def.= (excellent, good, acceptable, deficient). The =Peso= (weight) column is only used to check them. The rounding (0,83 and not 0,8333) is decided by you, in the table.
+- Rows whose first cell is not a number (such as the total) are ignored.
+
+** 2. One section per criterion, in the same order
+
+#+begin_src markdown
+### Criterio 1 — Tesis propia, reformulada y sostenida (1,25)
+
+| Nivel | Descriptor |
+|---|---|
+| Excelente | Text of the descriptor... |
+| Bueno | Text of the descriptor... |
+| Aceptable | Text of the descriptor... |
+| Deficiente | Text of the descriptor... |
+#+end_src
+
+- The title has =###=, the word =Criterio=, the number, an em dash (—) or a hyphen, and the name. The weight in parentheses at the end of the title is dropped; it is not part of the name.
+- *The name in the title must be identical to the one in the table.* If they differ, the script stops.
+- Each criterion needs exactly four rows, with the same level names in the same order in every criterion. Those names (here Excelente, Bueno, Aceptable, Deficiente) are the ones Brightspace will show.
+- Bold, italics and backticks are removed from the text. No other formatting is allowed inside the descriptors.
+- The rest of the document (principles, rules of application and so on) is ignored.
+
+=rubrica-ejemplo.md= is a complete example.
+
+* Getting a template (optional, recommended)
+
+The template is a =rubrics_d2l.xml= exported from your own Brightspace. If you give one, the script copies from it the attributes of the rubric and the overall levels, so that the XML follows the same schema your instance already accepts. Without a template it uses the values of the export of course =UN_202620_MLIT_MCLA_001=.
+
+If you already have an export ZIP of the course (=D2LExport_...zip=), extract only the file that is needed:
+
+#+begin_src fish
+mkdir -p ~/rubrics/plantilla
+unzip -j ~/Downloads/D2LExport_477415_UN_202620_MLIT_MCLA_001_2026112621.zip rubrics_d2l.xml -d ~/rubrics/plantilla
+#+end_src
+
+The =-j= option drops the folders inside the ZIP. A course export also contains the files of the course, students' papers among them, so it is better to extract only what is needed than to unpack it whole.
+
+* Running it
+
+#+begin_src fish
+cd ~/rubrics
+python3 -I md2d2l.py rubrica.md \
+    -n "Ponencia (versión final)" \
+    -o salida \
+    -t plantilla/rubrics_d2l.xml \
+    --zip-name Rubrica_Ponencia_version_final_D2L.zip
+#+end_src
+
+In fish, as in bash, a backslash at the end of a line continues the command. To write it on one line, remove them.
+
+** Options
+
+| Option               | Required | What it does                                                                         |
+|----------------------+----------+--------------------------------------------------------------------------------------|
+| =RUBRICA.md=         | yes      | First argument: the Markdown file of the rubric                                      |
+| =-n=, =--name=       | yes      | Name the rubric will have in Brightspace                                             |
+| =-o=, =--out=        | yes      | Output folder (made if it does not exist)                                            |
+| =-t=, =--template=   | no       | A =rubrics_d2l.xml= exported from Brightspace, as template                           |
+| =--total=            | no       | Expected sum of the "Excelente" values. 5,0 by default                               |
+| =--validar=          | no       | Checks the Markdown and shows a summary, writing no file (see "Checking a rubric")   |
+| =--validar-xml PATH= | no       | Checks a =rubrics_d2l.xml=, or a ZIP that contains one                               |
+| =--sin-tercios=      | no       | Turns off the warning for values outside the ladder of thirds                        |
+| =--course=           | no       | Course title in the manifest. By default, the title of the seminar                   |
+| =--zip-name=         | no       | Name of the ZIP. =Rubrica_D2L.zip= by default                                        |
+
+** What it produces
+
+The output folder gets three files: =rubrics_d2l.xml=, =imsmanifest.xml= and the ZIP that contains them. The ZIP is what you import. At the end the script prints the number of criteria, the total and the names of the levels; check that they are what you expect.
+
+* Checking a rubric
+
+The script can check a rubric without making anything. There are two modes.
+
+** Checking the Markdown before converting it
+
+#+begin_src fish
+python3 -I md2d2l.py rubrica-ejemplo.md --validar
+#+end_src
+
+It shows a table with the values of each criterion, the total possible at each level and the list of problems. At the end it says how many errors and warnings there are, and that no file was written.
+
+** Checking an XML or a ZIP
+
+#+begin_src fish
+python3 -I md2d2l.py --validar-xml plantilla/rubrics_d2l.xml
+python3 -I md2d2l.py --validar-xml salida/Rubrica_Ponencia_version_final_D2L.zip
+#+end_src
+
+This serves to review the XML that Brightspace exports, or the package the script made. With the export of the course it finds, for instance, the known faults of the rubric of the first version: the values of "Bueno" and "Aceptable" in the criterion of context, the 0,05 in the criterion of citation, and the repeated cell of "Tesis propia y aporte".
+
+** Errors and warnings
+
+*Errors* stop the package from being made and make the exit code 1. *Warnings* are shown but stop nothing: they point at things you may want to review.
+
+| Kind    | What it checks                                                                             |
+|---------+--------------------------------------------------------------------------------------------|
+| error   | Structure: table, sections, equal names, four descriptors per criterion, same levels       |
+| error   | The "Excelente" values add up to the expected total (5,0 by default)                       |
+| error   | The values never go up from one level to the next                                          |
+| error   | A descriptor is empty                                                                      |
+| warning | The weight in the table is not the "Excelente" value                                       |
+| warning | "Deficiente" is not 0                                                                      |
+| warning | Two consecutive levels have the same value                                                 |
+| warning | A value is off the ladder of thirds (100 %, 67 %, 33 %, 0 %), with a tolerance of 0,01     |
+| warning | The same descriptor appears in more than one cell                                          |
+| warning | (XML only) The overall levels start above the total possible                               |
+
+If your rubric does not use the ladder of thirds, add =--sin-tercios= to hide those warnings. The script sets the exit code, so it can be chained in fish: =python3 -I md2d2l.py rubrica.md --validar; and echo "all good"=.
+
+Making the package applies the same checks: with errors it stops and shows them; with warnings only, it prints them and goes on.
+
+* Checking before importing
+
+These three commands are optional, and add to =--validar-xml=.
+
+#+begin_src fish
+# contents of the ZIP: exactly two files
+unzip -l salida/Rubrica_Ponencia_version_final_D2L.zip
+
+# the XML reads without errors
+python3 -I -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1]); print("well-formed XML")' salida/rubrics_d2l.xml
+
+# values of the first criteria
+grep -o 'cell_value="[0-9.]*"' salida/rubrics_d2l.xml | head -8
+#+end_src
+
+The script itself already checks that the XML is well formed, that the "Excelente" values add up to the expected total, that each criterion has four descriptors and that the values go down from level to level.
+
+* Importing into Brightspace
+
+The exact names of the menus may change with the version of Brightspace. In general:
+
+1. Enter the course and open Import/Export/Copy Components (usually under Course Tools or Course Admin).
+2. Choose Import Components and upload the ZIP.
+3. When asked which components to import, select only the rubrics, and confirm.
+4. Open the rubrics tool and check that the new rubric is there, with the name you gave, and with its criteria, levels and points.
+5. Check also that the earlier rubric is untouched. Each run of the script makes a new identifier (=resource_code=), so that the import is not confused with an existing rubric, but I have not been able to check how Brightspace treats that case.
+6. Attach it to the activity it belongs to.
+
+* Frequent errors
+
+| Message of the script                                            | Cause and fix                                                                                 |
+|------------------------------------------------------------------+-----------------------------------------------------------------------------------------------|
+| =no encontré la tabla de pesos=                                  | The table of weights does not start with the columns "#" and "Criterio". Copy the header above. |
+| =la tabla tiene N criterios y hay M secciones=                   | A =### Criterio= section is missing or left over, or a title does not follow the format.      |
+| =el nombre no coincide entre la tabla y la sección=              | The name differs in a letter, a space or a punctuation mark. Paste it from one place.         |
+| =el criterio N tiene K descriptores, no 4=                       | A level row is missing, or there is one too many. Each criterion has four.                    |
+| =los niveles del criterio N no coinciden con los del criterio 1= | The name or the order of a level changed between criteria.                                    |
+| =los valores de 'Excelente' suman X, no 5,00=                    | The weights do not add up to 5,0. Correct them, or use =--total= if the rubric has another total. |
+| =los valores no bajan de nivel en nivel=                         | A value is greater than the one of the level before. It is usually a typo in the table.       |
+| =celda sin número=                                               | A cell of values is empty or has text.                                                        |
+
+* Notes
+
+- I have not been able to test the import of the ZIP in Brightspace. The script was checked against a real export: the generated XML has the same structure as the original =rubrics_d2l.xml=.
+- The overall levels ("Nivel 1" to "Nivel 4", starting at 0, 5, 8 and 11 points) are copied as they are from the template. With a maximum of 5,0, levels 2 to 4 are never reached. It is cosmetic; to change it, edit the template or =DEFAULT_OVERALL= in the script.
+- The rubric of the first version, as it is in Brightspace, has a known fault: in "Tesis propia y aporte", the "Bueno" cell repeats the descriptor of another criterion. The script does not carry it over, because the descriptors come from the Markdown.
+- A new rubric replaces the earlier one only once it is published in the course.
+
+* Tests
+
+The automatic tests are in =tests/= and run in parallel, one process per file:
+
+#+begin_src fish
+python3 tools/test.py
+#+end_src
+
+* Short workflow for a new rubric
+
+1. Write or edit the Markdown, with the table and the sections of the criteria.
+2. Run the script with =-t= pointing to a template exported from the course.
+3. Read the console output and, if you like, run the three checking commands.
+4. Import the ZIP and check the rubric in Brightspace.
+5. Keep the Markdown with the course files, so that the version you imported stays on record.

@@ -1,0 +1,7 @@
+__pycache__/
+*.py[oc]
+
+# paquetes generados y exportaciones del curso (contienen trabajos de estudiantes)
+salida/
+plantilla/
+*.zip

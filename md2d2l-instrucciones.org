@@ -1,0 +1,237 @@
+:PROPERTIES:
+:ID:       2daf2e94-e96e-4a34-bb0e-f91df5643fb9
+:END:
+#+title: md2d2l.py: de una rúbrica en Markdown a Brightspace
+#+filetags: :brightspace:rubricas:python:litmed:
+#+STARTUP: showeverything
+
+* Qué hace
+
+=md2d2l.py= lee una rúbrica escrita en Markdown y genera un paquete ZIP que Brightspace (D2L) puede importar como rúbrica. El paquete contiene solo dos archivos: =imsmanifest.xml= y =rubrics_d2l.xml=. No toca nada más del curso.
+
+Lo escribí el 26 de noviembre de 2026 para la rúbrica "Ponencia (versión final)" del seminario /El relato marco en la literatura medieval/. Se puede usar con cualquier otra rúbrica que siga el formato de la sección siguiente.
+
+* Requisitos
+
+- Python 3.14 o posterior. Comprueba la versión con =python3 --version=.
+- Ningún paquete adicional: el script usa solo la biblioteca estándar.
+- No depende de Flatpak ni de LibreOffice.
+
+* Instalación
+
+El código está en https://github.com/nivaca/md2d2l y en https://codeberg.org/nivaca/md2d2l:
+
+#+begin_src fish
+git clone https://codeberg.org/nivaca/md2d2l.git
+#+end_src
+
+Basta con el archivo =md2d2l.py=; guárdalo donde prefieras. Dos opciones:
+
+** Opción A: una carpeta de trabajo
+
+#+begin_src fish
+mkdir -p ~/rubricas
+mv ~/Descargas/md2d2l.py ~/rubricas/
+cd ~/rubricas
+#+end_src
+
+** Opción B: en el PATH, para llamarlo desde cualquier carpeta
+
+#+begin_src fish
+mkdir -p ~/bin
+mv ~/Descargas/md2d2l.py ~/bin/
+chmod +x ~/bin/md2d2l.py
+fish_add_path ~/bin
+#+end_src
+
+Con la opción B, usa =md2d2l.py= en lugar de =python3 -I md2d2l.py= en los comandos de abajo. Yo recomiendo conservar =python3 -I=: ese modo no carga módulos desde la carpeta actual, que es lo prudente cuando se trabaja en carpetas con archivos descargados.
+
+* Preparar la rúbrica en Markdown
+
+El script espera dos cosas, en este orden.
+
+** 1. Una tabla de pesos y valores
+
+La cabecera debe ser exactamente esta (las columnas =Peso=, =Exc.=, =Bue.=, =Ace.= y =Def.= se leen por posición):
+
+#+begin_src markdown
+| # | Criterio | Peso | Exc. | Bue. | Ace. | Def. |
+|---|----------|------|------|------|------|------|
+| 1 | Tesis propia, reformulada y sostenida | 1,25 | 1,25 | 0,83 | 0,42 | 0 |
+| 2 | Fidelidad al texto asignado | 1,0 | 1,00 | 0,67 | 0,33 | 0 |
+| | **Total** | **5,0** | | | | |
+#+end_src
+
+- Los números pueden llevar coma o punto decimal. De cada celda se toma el primer número que aparezca.
+- Lo que se importa son los valores de =Exc.=, =Bue.=, =Ace.= y =Def.=. La columna =Peso= no se usa. El redondeo (0,83 y no 0,8333) lo decides tú en la tabla.
+- Las filas cuya primera celda no es un número (como la del total) se ignoran.
+
+** 2. Una sección por criterio, en el mismo orden
+
+#+begin_src markdown
+### Criterio 1 — Tesis propia, reformulada y sostenida (1,25)
+
+| Nivel | Descriptor |
+|---|---|
+| Excelente | Texto del descriptor... |
+| Bueno | Texto del descriptor... |
+| Aceptable | Texto del descriptor... |
+| Deficiente | Texto del descriptor... |
+#+end_src
+
+- El título lleva =###=, la palabra =Criterio=, el número, una raya larga (—) o un guion, y el nombre. El peso entre paréntesis al final del título se descarta; no forma parte del nombre.
+- *El nombre del título debe ser idéntico al de la tabla.* Si difieren, el script se detiene.
+- Cada criterio necesita exactamente cuatro filas, con los mismos nombres de nivel en el mismo orden en todos los criterios. Esos nombres (Excelente, Bueno, Aceptable, Deficiente) son los que verá Brightspace.
+- Las negritas, las cursivas y los acentos graves se eliminan del texto. No se admite otro formato dentro de los descriptores.
+- El resto del documento (principios, reglas de aplicación, etc.) se ignora.
+
+* Obtener una plantilla (opcional, recomendable)
+
+La plantilla es un =rubrics_d2l.xml= exportado de tu propio Brightspace. Si la das, el script copia de ahí los atributos de la rúbrica y los niveles globales, de modo que el XML sea del mismo esquema que tu instancia ya acepta. Sin plantilla usa los valores de la exportación de =UN_202620_MLIT_MCLA_001=.
+
+Si ya tienes un ZIP de exportación del curso (=D2LExport_...zip=), extrae solo el archivo que hace falta:
+
+#+begin_src fish
+mkdir -p ~/rubricas/plantilla
+unzip -j ~/Descargas/D2LExport_477415_UN_202620_MLIT_MCLA_001_2026112621.zip rubrics_d2l.xml -d ~/rubricas/plantilla
+#+end_src
+
+La opción =-j= descarta las carpetas internas del ZIP. Ese ZIP contiene también los PDF de las ponencias de los estudiantes, así que conviene extraer solo lo necesario y no descomprimirlo entero.
+
+* Ejecutar
+
+#+begin_src fish
+cd ~/rubricas
+python3 -I md2d2l.py rubrica.md \
+    -n "Ponencia (versión final)" \
+    -o salida \
+    -t plantilla/rubrics_d2l.xml \
+    --zip-name Rubrica_Ponencia_version_final_D2L.zip
+#+end_src
+
+En fish, la barra invertida al final de la línea continúa el comando, igual que en bash. Si prefieres una sola línea, quítalas.
+
+** Opciones
+
+| Opción               | Obligatoria | Qué hace                                                                                  |
+|----------------------+-------------+-------------------------------------------------------------------------------------------|
+| =RUBRICA.md=         | sí          | Primer argumento: el archivo Markdown de la rúbrica                                       |
+| =-n=, =--name=       | sí          | Nombre con el que aparecerá la rúbrica en Brightspace                                     |
+| =-o=, =--out=        | sí          | Carpeta de salida (se crea si no existe)                                                  |
+| =-t=, =--template=   | no          | =rubrics_d2l.xml= exportado de Brightspace, como plantilla                                |
+| =--total=            | no          | Suma esperada de los valores de "Excelente". Por defecto 5,0                              |
+| =--validar=          | no          | Valida el Markdown y muestra un resumen, sin escribir archivos (ver "Validar una rúbrica") |
+| =--validar-xml RUTA= | no          | Valida un =rubrics_d2l.xml= o un ZIP que lo contenga                                      |
+| =--sin-tercios=      | no          | Desactiva el aviso por valores fuera de la escalera por tercios                           |
+| =--course=           | no          | Título del curso en el manifiesto. Por defecto el del seminario                           |
+| =--zip-name=         | no          | Nombre del ZIP. Por defecto =Rubrica_D2L.zip=                                             |
+
+** Qué produce
+
+En la carpeta de salida quedan tres archivos: =rubrics_d2l.xml=, =imsmanifest.xml= y el ZIP que los contiene. El ZIP es lo que se importa. Al terminar, el script imprime el número de criterios, el total y los nombres de los niveles. Revisa que coincidan con lo que esperas.
+
+* Validar una rúbrica
+
+El script puede validar sin generar nada. Hay dos modos.
+
+** Validar el Markdown antes de convertir
+
+#+begin_src fish
+python3 -I md2d2l.py rubrica-ejemplo.md --validar
+#+end_src
+
+Muestra una tabla con los valores de cada criterio, el total posible por nivel y la lista de problemas. Al final dice cuántos errores y avisos hay y recuerda que no se escribió ningún archivo.
+
+** Validar un XML o un ZIP ya hecho
+
+#+begin_src fish
+python3 -I md2d2l.py --validar-xml plantilla/rubrics_d2l.xml
+python3 -I md2d2l.py --validar-xml salida/Rubrica_Ponencia_version_final_D2L.zip
+#+end_src
+
+Sirve para revisar el XML que exporta Brightspace o el paquete que generó el script. Con la exportación del curso detecta, por ejemplo, los errores conocidos de la rúbrica de la primera versión: los valores de "Bueno" y "Aceptable" del criterio de contexto, el 0,05 del criterio de citación y la celda repetida de "Tesis propia y aporte".
+
+** Errores y avisos
+
+Los *errores* impiden generar el paquete y hacen que el código de salida sea 1. Los *avisos* se muestran, pero no impiden nada: señalan cosas que quizá quieras revisar.
+
+| Tipo   | Qué comprueba                                                                                     |
+|--------+---------------------------------------------------------------------------------------------------|
+| error  | Estructura: tabla, secciones, nombres iguales, cuatro descriptores por criterio, mismos niveles   |
+| error  | Los valores de "Excelente" suman el total esperado (5,0 por defecto)                              |
+| error  | Los valores no bajan de nivel en nivel                                                            |
+| error  | Hay un descriptor vacío                                                                           |
+| aviso  | El peso de la tabla no coincide con el valor de "Excelente"                                       |
+| aviso  | "Deficiente" no vale 0                                                                            |
+| aviso  | Dos niveles consecutivos valen lo mismo                                                           |
+| aviso  | Algún valor se aparta de la escalera por tercios (100 %, 67 %, 33 %, 0 %), con tolerancia de 0,01 |
+| aviso  | Un mismo descriptor aparece en más de una celda                                                   |
+| aviso  | (solo XML) Los niveles globales empiezan por encima del total posible                             |
+
+Si tu rúbrica no usa la escalera por tercios, añade =--sin-tercios= para no ver esos avisos. El script usa el código de salida, así que sirve para encadenar comandos en fish: =python3 -I md2d2l.py rubrica.md --validar; and echo "todo bien"=.
+
+La generación del paquete aplica las mismas comprobaciones: si hay errores, se detiene y los muestra; si solo hay avisos, los imprime y sigue.
+
+* Comprobar antes de importar
+
+Los tres comandos siguientes son opcionales y complementan a =--validar-xml=.
+
+#+begin_src fish
+# contenido del ZIP: deben ser exactamente dos archivos
+unzip -l salida/Rubrica_Ponencia_version_final_D2L.zip
+
+# el XML se lee sin errores
+python3 -I -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1]); print("XML bien formado")' salida/rubrics_d2l.xml
+
+# valores de la primera columna de criterios
+grep -o 'cell_value="[0-9.]*"' salida/rubrics_d2l.xml | head -8
+#+end_src
+
+El script ya comprueba por sí mismo que el XML esté bien formado, que los valores de "Excelente" sumen el total esperado, que cada criterio tenga cuatro descriptores y que los valores bajen de nivel en nivel.
+
+* Importar en Brightspace
+
+Los nombres exactos de los menús pueden variar según la versión de tu Brightspace. En general:
+
+1. Entra en el curso y abre Importar/Exportar/Copiar componentes (suele estar en Herramientas del curso o en Administración del curso).
+2. Elige Importar componentes y sube el ZIP generado.
+3. Cuando te pida qué componentes importar, selecciona solo las rúbricas y confirma.
+4. Abre la herramienta de rúbricas y comprueba que aparece la rúbrica nueva con el nombre que diste, con sus criterios, niveles y puntos.
+5. Comprueba también que la rúbrica de la primera versión sigue intacta. Cada ejecución del script genera un identificador (=resource_code=) nuevo para evitar que la importación se confunda con una rúbrica existente, pero no he podido comprobar cómo trata Brightspace ese caso.
+6. Asóciala a la actividad que corresponda.
+
+* Errores frecuentes
+
+| Mensaje del script                                             | Causa y arreglo                                                                                       |
+|----------------------------------------------------------------+-------------------------------------------------------------------------------------------------------|
+| =no encontré la tabla de pesos=                                | La tabla de pesos no tiene las dos primeras columnas "#" y "Criterio". Copia la cabecera de arriba.   |
+| =la tabla tiene N criterios y hay M secciones=                 | Falta o sobra una sección =### Criterio=, o un título no sigue el formato.                            |
+| =el nombre no coincide entre la tabla y la sección=            | El nombre difiere en una letra, un espacio o una puntuación. Pégalo desde un solo lugar.              |
+| =el criterio N tiene K descriptores, no 4=                     | Falta una fila de nivel o hay una fila de más. Cada criterio lleva cuatro.                            |
+| =los niveles del criterio N no coinciden con los del criterio 1= | Cambió el nombre u orden de un nivel entre criterios.                                                 |
+| =los valores de 'Excelente' suman X, no 5,00=                  | Los pesos no suman 5,0. Corrígelos o usa =--total=, si la rúbrica vale otro total.                    |
+| =los valores no bajan de nivel en nivel=                       | Un valor es mayor que el del nivel anterior. Suele ser una errata de la tabla.                        |
+| =celda sin número=                                             | Una celda de valores está vacía o tiene texto.                                                        |
+
+* Avisos
+
+- No he podido probar la importación del ZIP en Brightspace. El script se verificó contra tu exportación real: la estructura del XML generado es la misma que la de =rubrics_d2l.xml= original.
+- Los niveles globales ("Nivel 1 a 4", que empiezan en 0, 5, 8 y 11 puntos) se copian tal cual de la plantilla. Con un máximo de 5,0 los niveles 2 a 4 no se alcanzan nunca. Es cosmético, pero si te estorba, hay que cambiarlo en la plantilla o en el script (=DEFAULT_OVERALL=).
+- La rúbrica de la primera versión, tal como está en Brightspace, tiene un error conocido: en "Tesis propia y aporte", la celda "Bueno" repite el descriptor de otro criterio. El script no lo arrastra, porque los descriptores salen del Markdown.
+- Según tu protocolo, el instrumento de calificación del semestre es el XML publicado. Una rúbrica nueva solo sustituye a la anterior si la publicas en el curso.
+
+* Pruebas
+
+Las pruebas automáticas están en =tests/= y se corren en paralelo, un proceso por archivo:
+
+#+begin_src fish
+python3 tools/test.py
+#+end_src
+
+* Flujo resumido para una rúbrica nueva
+
+1. Escribe o edita el Markdown, con la tabla y las secciones de criterios.
+2. Ejecuta el script con =-t= apuntando a una plantilla exportada del curso.
+3. Revisa la salida de consola y, si quieres, los tres comandos de comprobación.
+4. Importa el ZIP y comprueba la rúbrica en Brightspace.
+5. Guarda el Markdown en el proyecto, para que la versión que importaste quede registrada.
